@@ -6485,7 +6485,7 @@ function renderRivalPlayersTable(g, periods){
     var pm = st.plusMinus;
     h += '<tr>';
     h += '<td class="stickycol"><div class="tcell-player"><span class="dorsal" style="width:22px;height:22px;font-size:11px;background:var(--surface-2);border:1px solid var(--rival);color:var(--rival)">'+p.dorsal+'</span><span>'+esc(rivalPlayerDisplayName(p))+'</span></div></td>';
-    h += '<td class="numcell">'+rminVal+'\' <button class="minbtn" onclick="openRivalMinutes(\''+p.id+'\')">'+icon('pencil',10)+'</button></td>';
+    h += '<td class="numcell">'+fmtMinSec(rminVal)+' <button class="minbtn" onclick="openRivalMinutes(\''+p.id+'\')">'+icon('pencil',10)+'</button></td>';
     h += '<td class="numcell">'+fg(st.fg2m+st.fg3m, st.fg2a+st.fg3a)+'</td>';
     h += '<td class="numcell">'+fg(st.fg2m,st.fg2a)+'</td>';
     h += '<td class="numcell">'+fg(st.fg3m,st.fg3a)+'</td>';
