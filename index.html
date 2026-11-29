@@ -4290,8 +4290,14 @@ function confirmLineup(){
   // ni en "Cambios"), si el partido lleva "Completas" y ya se ha cargado la
   // plantilla rival, se pide también su quinteto en pista antes de entrar a
   // la pantalla en directo -- así se puede anotar rápido desde el principio.
-  if(mode==='start' && g.trackRivalFull && sortedRivalRoster(g).length>0){
-    go('rivalLineup', {mode:'start'});
+  // Antes solo se pedia confirmar el quinteto rival al EMPEZAR el partido;
+  // en los sextos siguientes se arrastraba en silencio el mismo quinteto de
+  // antes sin preguntar, dando la sensacion de que todas las rivales habian
+  // jugado todos los sextos aunque no fuera asi. Ahora se pide tambien al
+  // cambiar de sexto (mode==='period'), igual que ya se hace con el quinteto
+  // propio -- asi se puede confirmar o ajustar quien sigue en pista cada vez.
+  if((mode==='start' || mode==='period') && g.trackRivalFull && sortedRivalRoster(g).length>0){
+    go('rivalLineup', {mode: mode});
   } else {
     go('live');
   }
