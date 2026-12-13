@@ -3711,10 +3711,23 @@ function renderPlayByPlay(g, opts){
   var hasPlayFilter = filterable && (pbpFilterPlayers.length>0 || pbpFilterTypes.length>0);
   var allEvents = hasPlayFilter ? periodEvents.filter(function(e){
     if(e.type==='lineup') return false;
-    var okP = !pbpFilterPlayers.length || (e.playerId && pbpFilterPlayers.indexOf(e.playerId)!==-1);
+    // Antes solo se comprobaba el "rol principal" del evento (e.playerId +
+    // su categoria via playStatCategory) -- eso deja invisible la asistencia
+    // de una canasta propia (que vive en e.assistPlayerId sobre el evento de
+    // LA ANOTADORA, no en un evento propio de quien asiste), tanto si se
+    // filtra por esa jugadora como si se filtra por tipo "Asistencias". Ahora
+    // cada evento aporta uno o dos "pares" jugadora+categoria -- el rol
+    // principal de siempre, y ademas, si tiene asistencia propia, un segundo
+    // par (quien asistio, 'asistencias') -- y basta con que CUALQUIERA de
+    // esos pares cumpla el filtro de jugadora Y el de tipo a la vez.
     var cat = playStatCategory(e);
-    var okT = !pbpFilterTypes.length || (cat && pbpFilterTypes.indexOf(cat)!==-1);
-    return okP && okT;
+    var pairs = [{pid: e.playerId||null, cat: cat}];
+    if(e.side==='team' && e.assistPlayerId) pairs.push({pid: e.assistPlayerId, cat:'asistencias'});
+    return pairs.some(function(pair){
+      var okP = !pbpFilterPlayers.length || (pair.pid && pbpFilterPlayers.indexOf(pair.pid)!==-1);
+      var okT = !pbpFilterTypes.length || (pair.cat && pbpFilterTypes.indexOf(pair.cat)!==-1);
+      return okP && okT;
+    });
   }) : periodEvents;
   var rscores = runningScoreMap(g);
   // Insertar jugadas/quintetos rivales en un punto concreto solo tiene sentido
