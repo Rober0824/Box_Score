@@ -2581,7 +2581,20 @@ function broadcastGameState(g){
       onCourt: g.onCourt,
       currentPeriod: g.currentPeriod,
       finished: !!g.finished,
-      finishedAt: g.finishedAt || null
+      finishedAt: g.finishedAt || null,
+      // Antes no se mandaban estos campos, asi que el dispositivo 'video' se
+      // quedaba sin el dato de que jugadoras jugaron cada sexto (solo lo genera
+      // recordAppearance/recordRivalAppearance, que solo corre en el dispositivo
+      // que anota). Si por lo que sea ese dispositivo acababa guardando su copia
+      // del partido (p.ej. recuperando uno sin terminar), subia una copia sin
+      // minutos y sin MVP calculable. Ahora se manda todo lo que hace falta para
+      // que la copia del dispositivo 'video' quede completa tambien.
+      periodAppearances: g.periodAppearances,
+      rivalOnCourt: g.rivalOnCourt,
+      rivalPeriodAppearances: g.rivalPeriodAppearances,
+      minutesOverride: g.minutesOverride,
+      rivalMinutesOverride: g.rivalMinutesOverride,
+      periodClocks: g.periodClocks
     }});
   }catch(e){}
 }
@@ -2596,6 +2609,14 @@ function handleRemoteGameState(payload){
   g.currentPeriod = payload.currentPeriod || g.currentPeriod;
   g.finished = !!payload.finished;
   g.finishedAt = payload.finishedAt || null;
+  // Espejo de los campos nuevos que ahora manda broadcastGameState -- ver el
+  // comentario de alli.
+  g.periodAppearances = payload.periodAppearances || g.periodAppearances || {};
+  g.rivalOnCourt = payload.rivalOnCourt || g.rivalOnCourt || [];
+  g.rivalPeriodAppearances = payload.rivalPeriodAppearances || g.rivalPeriodAppearances || {};
+  g.minutesOverride = payload.minutesOverride || g.minutesOverride || {};
+  g.rivalMinutesOverride = payload.rivalMinutesOverride || g.rivalMinutesOverride || {};
+  g.periodClocks = payload.periodClocks || g.periodClocks || {};
   if(g.finished && !wasFinished){
     retireFinishedRemoteGame(g);
     return;
