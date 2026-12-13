@@ -2335,7 +2335,9 @@ function liveVideoActive(g){
 // poco DESPUÉS de que suceda de verdad (primero la ve, luego toca el botón).
 // 3 segundos es un término medio razonable: suficiente para no perderse el
 // principio de la jugada, sin irse tan atrás que parezca otra jugada distinta.
-var VIDEO_SEEK_LEAD_SECONDS = 3;
+var VIDEO_SEEK_LEAD_SECONDS = 5; // antes 3 -- Rober suele pausar el video un poco DESPUES de
+// que empieza la jugada (p.ej. al ver que el tiro entra), no justo al empezar,
+// asi que esos segundos de reaccion se comian el margen anterior.
 function fmtVideoTime(t){
   t = Math.max(0, Math.round(t));
   var m = Math.floor(t/60), s = t%60;
