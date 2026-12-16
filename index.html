@@ -1222,6 +1222,78 @@ async function openAdminNotif(){
   await refreshPushSubState();
 }
 
+/* ---------- Pop-up promo de notificaciones (7 dias, una sola vez) + aviso tras finalizar partido ---------- */
+var PUSH_PROMO_DISMISSED_KEY = 'bs_push_promo_dismissed_v1';
+var PUSH_PROMO_FIRST_SEEN_KEY = 'bs_push_promo_first_seen_v1';
+var pushPromoVisible = false;
+function maybeShowPushPromo(){
+  try{
+    if(localStorage.getItem(PUSH_PROMO_DISMISSED_KEY)){ pushPromoVisible = false; return; }
+    var firstSeen = localStorage.getItem(PUSH_PROMO_FIRST_SEEN_KEY);
+    if(!firstSeen){
+      firstSeen = String(Date.now());
+      localStorage.setItem(PUSH_PROMO_FIRST_SEEN_KEY, firstSeen);
+    }
+    var daysSince = (Date.now() - parseInt(firstSeen,10)) / 86400000;
+    if(daysSince > 7){ pushPromoVisible = false; return; }
+    if(pushSubState==='on' || pushSubState==='unsupported'){ pushPromoVisible = false; return; }
+    pushPromoVisible = true;
+  }catch(e){ pushPromoVisible = false; }
+}
+function closePushPromo(){
+  try{ localStorage.setItem(PUSH_PROMO_DISMISSED_KEY,'1'); }catch(e){}
+  pushPromoVisible = false; render();
+}
+function activatePushPromo(){
+  try{ localStorage.setItem(PUSH_PROMO_DISMISSED_KEY,'1'); }catch(e){}
+  pushPromoVisible = false; render();
+  enablePushNotifications();
+}
+function pushPromoOverlay(){
+  if(!pushPromoVisible) return '';
+  return '<div class="veil"><div class="modal">'+
+    '<div class="mhead" style="text-align:center">'+icon('bell',26)+
+    '<div class="mtitle" style="margin-top:10px">Activa las notificaciones</div>'+
+    '<div class="msub">Enterate al momento cuando las estadisticas de un partido esten listas. Puedes activarlas o desactivarlas cuando quieras.</div></div>'+
+    '<button class="fullbtn" onclick="activatePushPromo()">Activar</button>'+
+    '<div class="cancel" onclick="closePushPromo()">Cerrar</div>'+
+    '</div></div>';
+}
+
+var pushPromptGame = null;
+function dismissPushPrompt(){ pushPromptGame = null; render(); }
+function matchPushNames(g){
+  var own = (clubSettings && clubSettings.team_name) || (g && g.teamName) || 'Tu equipo';
+  var rival = (g && g.rivalName) || 'Rival';
+  if(g && g.isHome===false) return { local: rival, visitante: own };
+  return { local: own, visitante: rival };
+}
+async function confirmSendMatchPush(){
+  var g = pushPromptGame;
+  pushPromptGame = null; render();
+  if(!g || !sb) return;
+  try{
+    var names = matchPushNames(g);
+    await sb.functions.invoke('notify-match-finished', { body: { seasonId: g.season_id || currentSeasonId, localName: names.local, visitanteName: names.visitante } });
+    showToast('Notificacion enviada.');
+  }catch(e){
+    showToast('No se ha podido enviar la notificacion.');
+  }
+}
+function pushPromptOverlay(){
+  if(!pushPromptGame) return '';
+  var names = matchPushNames(pushPromptGame);
+  var previewText = 'Estadisticas partido '+esc(names.local)+' - '+esc(names.visitante)+' ready!';
+  return '<div class="veil"><div class="modal">'+
+    '<div class="mhead"><div class="mtitle">Partido finalizado</div>'+
+    '<div class="msub">Quieres avisar por notificacion push de que ya estan las estadisticas?</div></div>'+
+    '<div class="rowcard" style="margin-bottom:12px"><div style="display:flex;align-items:center;gap:10px">'+icon('bell',18)+
+    '<div><div style="font-size:12px;color:var(--text-dim)">Box Score</div><div style="font-size:14px;color:var(--text)">'+previewText+'</div></div></div></div>'+
+    '<button class="fullbtn" onclick="confirmSendMatchPush()">Si, enviar</button>'+
+    '<div class="cancel" onclick="dismissPushPrompt()">No</div>'+
+    '</div></div>';
+}
+
 var authUser = null;
 var authProfile = null;
 var authChecked = false;
@@ -1289,6 +1361,7 @@ async function bootAuth(){
   authChecked = true;
   await decideRouteAfterAuth();
   render();
+  if(S.route==='home'){ refreshPushSubState().then(function(){ maybeShowPushPromo(); render(); }); }
   try{
     sb.auth.onAuthStateChange(function(_evt, session){
       var wasUser = authUser;
@@ -4000,6 +4073,7 @@ function go(route, params){
   S.route = route;
   S.routeParams = params||{};
   saveState();
+  if(route==='team' && pushSubState==='unknown'){ refreshPushSubState(); }
   render();
 }
 
@@ -5250,6 +5324,7 @@ function finishGame(){
   }
   g.finished = true;
   g.finishedAt = Date.now();
+  pushPromptGame = g;
   S.games.unshift(g);
   S.current = null;
   saveState(g); // saveState() ya avisa al dispositivo de vídeo de que el partido ha terminado -- ver broadcastGameState ahí dentro
@@ -5855,6 +5930,8 @@ function render(){
   }
   html += menuOverlay();
   html += confirmOverlay();
+  html += pushPromptOverlay();
+  html += pushPromoOverlay();
   html += editMatchOverlay();
   html += infoSheetOverlay();
   html += editPlayerOverlay();
@@ -7396,6 +7473,15 @@ function renderTeamScreen(){
         '<svg class="chev" width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>'+
       '</div>' : '')+
     '<button class="cta ghost" style="margin-top:10px;cursor:pointer" onclick="doLogout()">Cerrar sesión</button>'+
+    '</div>';
+
+  h += '<div class="section"><div class="label">Notificaciones</div>'+
+    '<div class="caption" style="margin-bottom:12px">Recibe un aviso en este dispositivo cuando las estadisticas de un partido esten listas.</div>'+
+    (pushSubState==='unsupported' ? '<div class="empty" style="padding:16px 0">Este navegador no admite notificaciones push. Prueba desde Chrome o Safari en tu movil u ordenador.</div>' :
+     pushSubState==='on' ? ('<div class="rowcard"><div class="k">Estado</div><div style="color:var(--text)">Activadas en este dispositivo</div></div>'+
+       '<button class="cta" style="margin-top:12px" onclick="disablePushNotifications()">Desactivar en este dispositivo</button>') :
+     pushSubState==='busy' ? '<button class="cta" disabled>Un momento...</button>' :
+     '<button class="cta" onclick="enablePushNotifications()">'+icon('bell',17)+' Activar notificaciones</button>')+
     '</div>';
 
   h += '</div>';
