@@ -1254,7 +1254,7 @@ function pushPromoOverlay(){
   return '<div class="veil"><div class="modal">'+
     '<div class="mhead" style="text-align:center">'+icon('bell',26)+
     '<div class="mtitle" style="margin-top:10px">Activa las notificaciones</div>'+
-    '<div class="msub">Enterate al momento cuando las estadisticas de un partido esten listas. Puedes activarlas o desactivarlas cuando quieras.</div></div>'+
+    '<div class="msub">Entérate al momento cuando las estadísticas de un partido estén listas. Puedes activarlas o desactivarlas cuando quieras.</div></div>'+
     '<button class="fullbtn" onclick="activatePushPromo()">Activar</button>'+
     '<div class="cancel" onclick="closePushPromo()">Cerrar</div>'+
     '</div></div>';
@@ -1275,21 +1275,21 @@ async function confirmSendMatchPush(){
   try{
     var names = matchPushNames(g);
     await sb.functions.invoke('notify-match-finished', { body: { seasonId: g.season_id || currentSeasonId, localName: names.local, visitanteName: names.visitante } });
-    showToast('Notificacion enviada.');
+    showToast('Notificación enviada.');
   }catch(e){
-    showToast('No se ha podido enviar la notificacion.');
+    showToast('No se ha podido enviar la notificación.');
   }
 }
 function pushPromptOverlay(){
   if(!pushPromptGame) return '';
   var names = matchPushNames(pushPromptGame);
-  var previewText = 'Estadisticas partido '+esc(names.local)+' - '+esc(names.visitante)+' ready!';
+  var previewText = 'Estadísticas partido '+esc(names.local)+' - '+esc(names.visitante)+' ready!';
   return '<div class="veil"><div class="modal">'+
     '<div class="mhead"><div class="mtitle">Partido finalizado</div>'+
-    '<div class="msub">Quieres avisar por notificacion push de que ya estan las estadisticas?</div></div>'+
+    '<div class="msub">¿Quieres avisar por notificación push de que ya están las estadísticas?</div></div>'+
     '<div class="rowcard" style="margin-bottom:12px"><div style="display:flex;align-items:center;gap:10px">'+icon('bell',18)+
     '<div><div style="font-size:12px;color:var(--text-dim)">Box Score</div><div style="font-size:14px;color:var(--text)">'+previewText+'</div></div></div></div>'+
-    '<button class="fullbtn" onclick="confirmSendMatchPush()">Si, enviar</button>'+
+    '<button class="fullbtn" onclick="confirmSendMatchPush()">Sí, enviar</button>'+
     '<div class="cancel" onclick="dismissPushPrompt()">No</div>'+
     '</div></div>';
 }
@@ -7476,11 +7476,11 @@ function renderTeamScreen(){
     '</div>';
 
   h += '<div class="section"><div class="label">Notificaciones</div>'+
-    '<div class="caption" style="margin-bottom:12px">Recibe un aviso en este dispositivo cuando las estadisticas de un partido esten listas.</div>'+
-    (pushSubState==='unsupported' ? '<div class="empty" style="padding:16px 0">Este navegador no admite notificaciones push. Prueba desde Chrome o Safari en tu movil u ordenador.</div>' :
-     pushSubState==='on' ? ('<div class="rowcard"><div class="k">Estado</div><div style="color:var(--text)">Activadas en este dispositivo</div></div>'+
+    '<div class="caption" style="margin-bottom:12px">Recibe un aviso en este dispositivo cuando las estadísticas de un partido estén listas.</div>'+
+    (pushSubState==='unsupported' ? '<div class="empty" style="padding:16px 0">Este navegador no admite notificaciones push. Prueba desde Chrome o Safari en tu móvil u ordenador.</div>' :
+     pushSubState==='on' ? ('<div class="rowcard"><div class="k">Estado</div><div style="color:var(--text)">Activadas en este dispositivo ✅</div></div>'+
        '<button class="cta" style="margin-top:12px" onclick="disablePushNotifications()">Desactivar en este dispositivo</button>') :
-     pushSubState==='busy' ? '<button class="cta" disabled>Un momento...</button>' :
+     pushSubState==='busy' ? '<button class="cta" disabled>Un momento…</button>' :
      '<button class="cta" onclick="enablePushNotifications()">'+icon('bell',17)+' Activar notificaciones</button>')+
     '</div>';
 
