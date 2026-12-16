@@ -1226,7 +1226,7 @@ var authProfile = null;
 var authChecked = false;
 var authBusy = false;
 var authError = '';
-var clubSettings = { team_name:'', category:'', logo_url:'', photo_url:'', fbm_url:'', fbm_fases:[] };
+var clubSettings = { team_name:'', category:'', logo_url:'', photo_url:'', fbm_url:'', fbm_fases:[], coach1_name:'', coach2_name:'', coach3_name:'' };
 var selectedFaseId = null;
 var standings = [];
 var calendarEntries = [];
@@ -1461,6 +1461,9 @@ async function loadSeasonsForCurrentTeam(){
   currentSeason = byIdArr(seasons, currentSeasonId);
   saveSelectionLocally();
   recomputeClubSettingsView();
+  var extraSettings = await loadSeasonExtraSettings(currentSeasonId);
+  clubSettings = Object.assign(clubSettings, extraSettings);
+  render();
   await loadSeasonScopedData();
 }
 function recomputeClubSettingsView(){
@@ -1470,7 +1473,8 @@ function recomputeClubSettingsView(){
     logo_url: (currentTeam && currentTeam.logo_url) || '',
     photo_url: (currentTeam && currentTeam.photo_url) || '',
     fbm_url: (currentSeason && currentSeason.fbm_url) || '',
-    fbm_fases: (currentSeason && currentSeason.fbm_fases) || []
+    fbm_fases: (currentSeason && currentSeason.fbm_fases) || [],
+    coach1_name: '', coach2_name: '', coach3_name: ''
   };
 }
 function switchTeam(teamId){
@@ -1614,16 +1618,46 @@ async function pushMatch(g){
 // con el upsert() de la fila completa que usaba club_settings.
 var TEAM_SETTINGS_FIELDS = { team_name:'name', category:'category', logo_url:'logo_url', photo_url:'photo_url' };
 var SEASON_SETTINGS_FIELDS = { fbm_url:'fbm_url', fbm_fases:'fbm_fases' };
+// Nombres de los entrenadores: para no depender de una migracion de base de
+// datos por tres campos de texto, se guardan como un JSON suelto en el mismo
+// bucket de Storage que ya se usa para el escudo y la foto del equipo
+// ("club-assets"), uno por temporada.
+var SEASON_EXTRA_FIELDS = { coach1_name:1, coach2_name:1, coach3_name:1 };
+function seasonExtraPath(seasonId){ return 'season-extra/'+seasonId+'.json'; }
+async function loadSeasonExtraSettings(seasonId){
+  var extra = { coach1_name:'', coach2_name:'', coach3_name:'' };
+  if(sb && seasonId){
+    try{
+      var dl = await sb.storage.from('club-assets').download(seasonExtraPath(seasonId));
+      if(dl && dl.data){
+        var parsed = JSON.parse(await dl.data.text());
+        extra = Object.assign(extra, parsed);
+      }
+    }catch(e){ /* todavia no existe para esta temporada -- valores por defecto */ }
+  }
+  return extra;
+}
+async function saveSeasonExtraSettings(seasonId, patch){
+  if(!sb || !seasonId) return;
+  var merged = { coach1_name: clubSettings.coach1_name||'', coach2_name: clubSettings.coach2_name||'', coach3_name: clubSettings.coach3_name||'' };
+  merged = Object.assign(merged, patch);
+  try{
+    var blob = new Blob([JSON.stringify(merged)], { type:'application/json' });
+    await sb.storage.from('club-assets').upload(seasonExtraPath(seasonId), blob, { upsert:true, contentType:'application/json' });
+  }catch(e){ showToast('No se ha podido guardar el cambio.'); }
+}
 async function saveClubSettings(patch){
   clubSettings = Object.assign({}, clubSettings, patch);
   render();
   if(!sb) return;
-  var teamPatch = {}, seasonPatch = {}, hasTeam=false, hasSeason=false;
+  var teamPatch = {}, seasonPatch = {}, extraPatch = {}, hasTeam=false, hasSeason=false, hasExtra=false;
   Object.keys(patch).forEach(function(k){
     if(TEAM_SETTINGS_FIELDS.hasOwnProperty(k)){ teamPatch[TEAM_SETTINGS_FIELDS[k]] = patch[k]; hasTeam = true; }
     else if(SEASON_SETTINGS_FIELDS.hasOwnProperty(k)){ seasonPatch[SEASON_SETTINGS_FIELDS[k]] = patch[k]; hasSeason = true; }
+    else if(SEASON_EXTRA_FIELDS.hasOwnProperty(k)){ extraPatch[k] = patch[k]; hasExtra = true; }
   });
   var jobs = [];
+  if(hasExtra && currentSeasonId){ jobs.push(saveSeasonExtraSettings(currentSeasonId, extraPatch)); }
   if(hasTeam && currentTeamId){
     jobs.push(sb.from('teams').update(teamPatch).eq('id', currentTeamId).then(function(res){
       if(res && res.error) showToast('No se ha podido guardar el equipo.');
@@ -1902,6 +1936,11 @@ function newGame(){
     matchDate: todayISO(),
     teamName: clubSettings.team_name || 'Distrito Olímpico Arranz',
     rivalName: '',
+    // Local (true) / visitante (false) / desconocido (null) -- para la columna
+    // "L/V" de la presentacion de fin de temporada. Se calcula sola al crear el
+    // partido desde el calendario de la FBM (tapCalendarEditPencil); si se crea
+    // a mano (torneo, amistoso...) se puede marcar en "Editar partido".
+    isHome: null,
     // Enlace al vídeo del partido (YouTube). Se puede añadir ya al crear el
     // partido (si el modo de anotación elegido lo usa, ver scoreMode más
     // abajo) o más tarde desde "Editar partido" una vez grabado y subido.
@@ -7187,7 +7226,7 @@ function openEditMatch(id){
   if(!isAdmin()) return;
   var g = getGameById(id);
   if(!g) return;
-  editMatchDraft = { id:id, rivalName:g.rivalName||'', kind:g.kind||'liga', jornada:g.jornada||1, torneoName:g.torneoName||'', matchDate:matchDateStr(g), videoUrl:g.videoUrl||'', _origJornada: g.jornada };
+  editMatchDraft = { id:id, rivalName:g.rivalName||'', kind:g.kind||'liga', jornada:g.jornada||1, torneoName:g.torneoName||'', matchDate:matchDateStr(g), videoUrl:g.videoUrl||'', isHome:(g.isHome===true||g.isHome===false)?g.isHome:null, _origJornada: g.jornada };
   render();
 }
 function closeEditMatch(){ editMatchDraft = null; render(); }
@@ -7200,6 +7239,7 @@ function edField(field, value){
   else if(field==='matchDate'){ if(value) editMatchDraft.matchDate = value; render(); }
   else if(field==='videoUrl'){ editMatchDraft.videoUrl = value; } // idem: sin render() por tecla (ver nota en rivalName)
   else if(field==='videoUrlBlur'){ render(); } // al salir del campo (onblur) sí se repinta, para mostrar si el enlace se reconoce -- aquí no hay teclado que cerrar de golpe
+  else if(field==='isHome'){ editMatchDraft.isHome = value; render(); }
 }
 async function saveEditMatch(){
   if(!editMatchDraft) return;
@@ -7207,6 +7247,7 @@ async function saveEditMatch(){
   var g = getGameById(editMatchDraft.id);
   if(!g){ editMatchDraft = null; render(); return; }
   g.rivalName = editMatchDraft.rivalName;
+  g.isHome = editMatchDraft.isHome;
   g.kind = editMatchDraft.kind;
   g.jornada = editMatchDraft.kind==='amistoso' ? null : (editMatchDraft.jornada||1);
   g.torneoName = editMatchDraft.kind==='torneo' ? (editMatchDraft.torneoName||'') : '';
@@ -7243,6 +7284,13 @@ function editMatchOverlay(){
         '<button class="stepbtn" onclick="edField(\'jornadaStep\',1)">'+icon('plus',14)+'</button>'+
       '</div></div>') : '')+
       (d.kind==='torneo' ? ('<div class="rowcard"><div class="k">Torneo</div><input type="text" placeholder="Nombre del torneo" value="'+esc(d.torneoName||'')+'" oninput="edField(\'torneoName\',this.value)"></div>') : '')+
+    '</div>'+
+    '<div class="section"><div class="label">Local / visitante</div>'+
+      '<div class="chiprow">'+
+        '<button class="chip'+(d.isHome===true?' on':'')+'" onclick="edField(\'isHome\',true)">Local</button>'+
+        '<button class="chip'+(d.isHome===false?' on':'')+'" onclick="edField(\'isHome\',false)">Visitante</button>'+
+      '</div>'+
+      '<div class="caption">Se usa en la presentación de fin de temporada (partido a partido). Si no lo sabes, puedes dejarlo sin marcar.</div>'+
     '</div>'+
     '<div class="section"><div class="label">Vídeo</div>'+
       '<div class="rowcard"><div class="k">Enlace</div><input type="text" placeholder="Enlace de YouTube" value="'+esc(d.videoUrl||'')+'" oninput="edField(\'videoUrl\',this.value)" onblur="edField(\'videoUrlBlur\',this.value)"></div>'+
@@ -7320,6 +7368,13 @@ function renderTeamScreen(){
   h += '<div class="section"><div class="label">Datos del equipo</div>'+
     '<div class="rowcard"><div class="k">Nombre</div><input type="text" value="'+esc(clubSettings.team_name)+'" onchange="saveClubSettings({team_name:this.value})"></div>'+
     '<div class="rowcard"><div class="k">Categoría</div><input type="text" placeholder="Ej. Infantil femenino" value="'+esc(clubSettings.category||'')+'" onchange="saveClubSettings({category:this.value})"></div>'+
+    '</div>';
+
+  h += '<div class="section"><div class="label">Cuerpo técnico (esta temporada)</div>'+
+    '<div class="rowcard"><div class="k">1º entrenador/a</div><input type="text" placeholder="Nombre" value="'+esc(clubSettings.coach1_name||'')+'" onchange="saveClubSettings({coach1_name:this.value})"></div>'+
+    '<div class="rowcard"><div class="k">2º entrenador/a</div><input type="text" placeholder="Nombre" value="'+esc(clubSettings.coach2_name||'')+'" onchange="saveClubSettings({coach2_name:this.value})"></div>'+
+    '<div class="rowcard"><div class="k">3º entrenador/a</div><input type="text" placeholder="Nombre" value="'+esc(clubSettings.coach3_name||'')+'" onchange="saveClubSettings({coach3_name:this.value})"></div>'+
+    '<div class="caption">Opcional. Aparecerá en la presentación de fin de temporada si se rellena.</div>'+
     '</div>';
 
   h += '<div class="section">'+
@@ -8551,6 +8606,12 @@ function calRivalName(m){
   var own = normTeamName(clubSettings.team_name||'');
   return normTeamName(m.local)===own ? m.visitante : m.local;
 }
+// Si nuestro equipo aparece como "local" en la fila del calendario de la FBM
+// (primer nombre del enfrentamiento) -- se usa para rellenar g.isHome solo al
+// crear el partido desde el calendario (ver tapCalendarEditPencil).
+function calIsHome(m){
+  return normTeamName(m.local)===normTeamName(clubSettings.team_name||'');
+}
 // Popup informativo simple (solo "Entendido", sin acción) -- se usa cuando se
 // toca un partido del calendario que todavía no tiene estadísticas metidas.
 var infoSheet = null;
@@ -8573,12 +8634,12 @@ function tapCalendarMatch(faseId, jornada){
 }
 // Tocar el lápiz (solo admin) de un partido propio en el calendario: crea el
 // partido precargado si no existe todavía, o abre su edición si ya existe.
-function tapCalendarEditPencil(faseId, jornada, rivalName, matchDate, ev){
+function tapCalendarEditPencil(faseId, jornada, rivalName, matchDate, isHomeFlag, ev){
   if(ev) ev.stopPropagation();
   if(!isAdmin()) return;
   var m = gameForFaseJornada(faseId, jornada);
   if(!m){
-    startNewGame({ faseId: faseId, jornada: jornada, rivalName: rivalName, matchDate: matchDate, kind: 'liga' });
+    startNewGame({ faseId: faseId, jornada: jornada, rivalName: rivalName, matchDate: matchDate, kind: 'liga', isHome: (isHomeFlag==1) });
     return;
   }
   if(m.live){ resumeCurrent(); return; }
@@ -8617,7 +8678,7 @@ function renderCalendarTable(rows, faseId){
           : '<div class="statsbadge" title="Ya tiene estadísticas">'+icon('check',13)+'</div>';
       }
       var pencil = (isOwn && isAdmin())
-        ? '<div class="editpencil" onclick="tapCalendarEditPencil(\''+faseId+'\','+j+',\''+esc(calRivalName(m))+'\',\''+esc(m.fecha)+'\',event)">'+icon('pencil',14)+'</div>'
+        ? '<div class="editpencil" onclick="tapCalendarEditPencil(\''+faseId+'\','+j+',\''+esc(calRivalName(m))+'\',\''+esc(m.fecha)+'\','+(calIsHome(m)?1:0)+',event)">'+icon('pencil',14)+'</div>'
         : '';
       var rowAttrs = isOwn ? ' onclick="tapCalendarMatch(\''+faseId+'\','+j+')" style="cursor:pointer"' : '';
       list += '<div class="calrow'+(isOwn?' own':'')+'"'+rowAttrs+'>'+
